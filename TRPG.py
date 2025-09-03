@@ -356,25 +356,42 @@ class Battle(Menu):
 
 
 def get_active_window_title():
-    root = subprocess.Popen(
-        ["xprop", "-root", "_NET_ACTIVE_WINDOW"], stdout=subprocess.PIPE
-    )
-    stdout, stderr = root.communicate()
-
-    m = re.search(b"^_NET_ACTIVE_WINDOW.* ([\\w]+)$", stdout)
-    if m is not None:
-        window_id = m.group(1)
-        window = subprocess.Popen(
-            ["xprop", "-id", window_id, "WM_NAME"], stdout=subprocess.PIPE
+    try:
+        root = subprocess.Popen(
+            ["xprop", "-root", "_NET_ACTIVE_WINDOW"], 
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL
         )
-        stdout, stderr = window.communicate()
-    else:
-        return None
+        stdout, stderr = root.communicate(timeout=0.5)
+        
+        if not stdout:
+            return None
 
-    match = re.match(b"WM_NAME\\(\\w+\\) = (?P<name>.+)$", stdout)
-    if match is not None:
-        return match.group("name").strip(b'"')
+        m = re.search(br"_NET_ACTIVE_WINDOW.* (0x[\w]+)", stdout)
+        if not m:
+            return None
+            
+        window_id = m.group(1)
+        if not window_id.decode().startswith('0x'):
+            return None
 
+        window = subprocess.Popen(
+            ["xprop", "-id", window_id, "WM_NAME"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL
+        )
+        stdout, stderr = window.communicate(timeout=0.5)
+        
+        if not stdout:
+            return None
+
+        match = re.search(br'WM_NAME\(\w+\) = "(?P<name>.+)"', stdout)
+        if match:
+            return match.group("name").decode().strip('"')
+            
+    except (subprocess.TimeoutExpired, ValueError, UnicodeDecodeError):
+        pass
+        
     return None
 
 
@@ -446,7 +463,7 @@ def initialize_game(game_state, console, game_window):
     elif choice == "load":
         save_list = [f.split(".")[0] for f in os.listdir("Saves") if f.endswith("sav")]
         if len(save_list) > 0:
-            game_state = sav.choose_save(game_state, console, save_list)
+            game_state = sav.choose_save(game_state, console, save_list, game_window)
         elif len(save_list) == 0:
             console.print(" Looks like you don't have any saved files...")
             time.sleep(2)
@@ -463,10 +480,11 @@ def main_game():
     game_window = get_active_window_title()
     gs = GameState()
 
-    initialize_game(gs, console, game_window)
-    exit_game = False
-    while exit_game is False:
-        gs.adventure[gs.next_encounter].resolve_encounter(gs)
+    while True:
+        initialize_game(gs, console, game_window)
+        while gs.adventure and not gs.game_over:  # Only run adventure loop if an adventure is active
+            gs.adventure[gs.next_encounter].resolve_encounter(gs)
+        gs.game_over = False  # Reset game over state when returning to main menu
 
 
 if __name__ == "__main__":

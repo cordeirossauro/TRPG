@@ -59,10 +59,11 @@ def create_character(rolls=3, save_folder=""):
             attributes["name"] = name
             f = open((save_folder + name + ".json"), mode="w")
             json.dump(attributes, f, indent=4, ensure_ascii=False)
-            f.close
+            f.close()
 
             time.sleep(3.0)
             attributes_accepted = True
+            return name
         elif choice == "yes":
             roll = roll + 1
         else:
@@ -96,11 +97,15 @@ def choose_character(game_state, console, character_list, game_window):
 
     text = Text("Choose your character:", justify="center")
     options = dict(enumerate(character_list))
+    options[len(character_list)] = "Return to main menu"
 
     character_menu = TRPG.Menu(text, options, console, game_window)
     character_menu.print_menu()
     character_menu.print_options()
     choice = character_menu.choice()
 
-    character = read_character(character_list[choice])
-    game_state.character = character
+    if choice == len(character_list):
+        TRPG.initialize_game(game_state, console, game_window)
+    else:
+        character = read_character(character_list[choice])
+        game_state.character = character
